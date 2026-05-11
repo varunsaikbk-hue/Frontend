@@ -1,0 +1,35 @@
+# docker-compose.yml — local / test build for DataMod_FrontEnd
+#
+# Usage:
+#   1. Copy .env.example → .env and fill in values
+#   2. docker compose up --build
+#
+# The Vite build bakes VITE_* vars into the JS bundle at build time,
+# so changes require a rebuild (--build flag).
+
+services:
+  datamod_frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # Vite bakes these into the bundle at build time.
+        # Change them here (or in .env) and re-run: docker compose up --build
+        VITE_URL_SQL_MIGRATION: ${VITE_URL_SQL_MIGRATION:-}
+        URL_SQL_MIGRATION: ${URL_SQL_MIGRATION:-}
+        VITE_SQL_FILE_FIELD_NAME: ${VITE_SQL_FILE_FIELD_NAME:-files}
+    image: datamod-frontend:local
+    container_name: datamod_frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      # Runtime-only vars (not baked into bundle, can change without rebuild)
+      NODE_ENV: production
+      BACKEND_URL: ${BACKEND_URL:-http://localhost:8080}
+    networks:
+      - datamod_net
+
+networks:
+  datamod_net:
+    driver: bridge

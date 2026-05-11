@@ -1,0 +1,79 @@
+# PR Validation Pipeline for Innoverse UI (Remix + React)
+# Stages: 1) Code Quality -> 2) App Build -> 3) Docker Build + Verification
+
+name: PR-UI-$(Date:yyyyMMdd)-$(Rev:r)
+
+trigger: none
+# PR triggers - validate PRs to these branches
+pr:
+  branches:
+    include:
+      - Stable/main
+      - Stable/release
+      - stable/main
+      - stable/release
+
+# Agent pool
+pool:
+  vmImage: ubuntu-latest
+
+# Variables
+variables:
+  nodeVersion: '22.x'
+  dockerfilePath: 'Dockerfile'
+  imageRepository: 'datamod-frontend'
+  imageTag: '$(Build.BuildId)'
+  fullImageName: '$(imageRepository):$(imageTag)'
+
+stages:
+- stage: UIValidation
+  displayName: 'UI Code Quality & Build Validation'
+  jobs:
+  - job: ValidateAndBuild
+    displayName: 'Validate App and Docker Image'
+    steps:
+      - checkout: self
+        clean: true
+
+      - task: NodeTool@0
+        displayName: 'Use Node.js $(nodeVersion)'
+        inputs:
+          versionSpec: '$(nodeVersion)'
+
+      - script: |
+          npm ci
+        displayName: 'Install Dependencies'
+
+      - script: |
+          npm run lint
+        displayName: 'ESLint Code Quality Check'
+
+      - script: |
+          npm run typecheck
+        displayName: 'TypeScript Type Check'
+
+      - script: |
+          npm run build
+        displayName: 'Build Remix App'
+
+      - script: |
+          echo "Building Docker image: $(fullImageName)"
+          docker build -f $(dockerfilePath) -t $(fullImageName) .
+        displayName: 'Build Docker Image'
+
+      - script: |
+          echo "Verifying Docker Build Success"
+          echo "=========================================="
+          echo "Expected image: $(fullImageName)"
+          echo "All available Docker images:"
+          docker images
+
+          if docker image inspect "$(fullImageName)" > /dev/null 2>&1; then
+            echo "✅ Docker image $(fullImageName) found."
+          else
+            echo "❌ ERROR: Docker image $(fullImageName) not found!"
+            echo "Build may have failed. Checking for similar images:"
+            docker images "$(imageRepository)*" || true
+            exit 1
+          fi
+        displayName: 'Verify Docker Image Build'
